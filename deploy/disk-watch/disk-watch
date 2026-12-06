@@ -61,8 +61,10 @@ for dev in /dev/sd? /dev/nvme?; do
 done
 
 # PBS: newest snapshot per backup group (<type>/<id>/<RFC 3339 time> under each datastore path).
-# A guest that was deleted keeps warning until its group is removed from the datastore.
+# A group whose guest no longer exists in the cluster (deleted, moved) still reports backup.age but
+# does not warn; it is listed in the journal so it can be pruned. If pvesh fails, every group warns.
 if [ -f /etc/proxmox-backup/datastore.cfg ]; then
+  guests=$(pvesh get /cluster/resources --type vm --output-format json 2>/dev/null | grep -o '"vmid":[0-9]*' | cut -d: -f2)
   while read -r store path; do
     for g in "$path"/{vm,ct}/*; do
       [ -d "$g" ] || continue
@@ -71,6 +73,11 @@ if [ -f /etc/proxmox-backup/datastore.cfg ]; then
       h=$(( (now - $(date -d "$newest" +%s)) / 3600 ))
       a="$host_attr,$(attr store "$store"),$(attr group "${g#"$path"/}")"
       metrics+=("backup.age|h|$h|$a")
+      id=${g##*/}
+      if [ -n "$guests" ] && ! grep -qx "$id" <<< "$guests"; then
+        [ "$h" -gt "$BACKUP_LIMIT_H" ] && echo "backup group ${g#"$path"/} has no guest, forget it to stop tracking"
+        continue
+      fi
       [ "$h" -gt "$BACKUP_LIMIT_H" ] && warns+=("backup ${g#"$path"/} is $h hours old|$a")
     done
   done < <(awk '/^datastore:/{s=$2} /^[ \t]*path /{print s, $2}' /etc/proxmox-backup/datastore.cfg)
