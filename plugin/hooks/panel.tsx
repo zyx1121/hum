@@ -57,7 +57,8 @@ export function panelOf(kit: PanelKit, spec: PanelSpec, body: RenderChildren): R
   const tone = spec.tone ?? 'normal'
   // A value worth a look colors only that value; the border changes for a failure alone.
   const border = tone === 'error' ? COLOR.error : COLOR.line
-  const size = spec.width === undefined ? { flexGrow: 1, flexShrink: 1 } : { width: spec.width, flexShrink: 0 }
+  // A panel never squeezes below its content: when the row runs out, it moves to the next line.
+  const size = spec.width === undefined ? { flexGrow: 1, flexShrink: 0 } : { width: spec.width, flexShrink: 0 }
 
   return (
     <Box flexDirection="column" {...size}>
@@ -122,6 +123,7 @@ const WIDE =
 
 /**
  * This mod's panels, then what the plugins beneath draw, in one row.
+ * On a narrow screen the panels wrap onto more lines, each line still filling the width.
  *
  * A mod whose panels grow into the free space passes `isLast`: the space for
  * what is beneath then keeps to its content instead of taking a share.
@@ -137,7 +139,9 @@ export function rowOf(kit: PanelKit, mine: RenderChildren, beneath: RenderChildr
 
   return (
     <Box flexDirection="row" flexGrow={1}>
-      {mine}
+      <Box flexDirection="row" flexWrap="wrap" flexGrow={1} flexShrink={1}>
+        {mine}
+      </Box>
       <Box flexDirection="row" flexGrow={isLast ? 0 : 1}>
         {beneath}
       </Box>
